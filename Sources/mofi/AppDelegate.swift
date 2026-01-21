@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.level = .floating
         window.becomesKeyOnlyIfNeeded = false
         window.backgroundColor = .black
+        window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
