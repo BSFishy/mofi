@@ -12,6 +12,17 @@ class KeyablePanel: NSPanel {
     override var canBecomeMain: Bool { true }
 }
 
+class SquareRowView: NSTableRowView {
+    override func drawSelection(in dirtyRect: NSRect) {
+        if selectionHighlightStyle != .none {
+            let selectionColor = NSColor(white: 0.3, alpha: 1.0)
+            selectionColor.setFill()
+            let path = NSBezierPath(rect: bounds)
+            path.fill()
+        }
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
     NSTableViewDataSource, NSTableViewDelegate
@@ -196,7 +207,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
                 }
                 return nil
             }
+
+            // Arrow down
+            if event.keyCode == 125 {
+                self?.selectNextItem()
+                return nil
+            }
+
+            // Arrow up
+            if event.keyCode == 126 {
+                self?.selectPreviousItem()
+                return nil
+            }
+
             return event
+        }
+    }
+
+    func selectNextItem() {
+        guard let tableView = resultsTableView else { return }
+        let nextRow = tableView.selectedRow + 1
+        if nextRow < filteredItems.count {
+            tableView.selectRowIndexes(IndexSet(integer: nextRow), byExtendingSelection: false)
+            tableView.scrollRowToVisible(nextRow)
+        }
+    }
+
+    func selectPreviousItem() {
+        guard let tableView = resultsTableView else { return }
+        let prevRow = tableView.selectedRow - 1
+        if prevRow >= 0 {
+            tableView.selectRowIndexes(IndexSet(integer: prevRow), byExtendingSelection: false)
+            tableView.scrollRowToVisible(prevRow)
         }
     }
 
@@ -260,22 +302,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
 
     // MARK: - NSTableViewDelegate
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        return SquareRowView()
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int)
         -> NSView?
     {
         let identifier = NSUserInterfaceItemIdentifier("ResultCell")
-        var cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? NSTextField
+        var cellView =
+            tableView.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView
 
-        if cell == nil {
-            cell = NSTextField(labelWithString: "")
-            cell?.identifier = identifier
-            cell?.font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
-            cell?.textColor = .white
-            cell?.backgroundColor = .clear
-            cell?.isBordered = false
+        if cellView == nil {
+            cellView = NSTableCellView()
+            cellView?.identifier = identifier
+
+            let textField = NSTextField(labelWithString: "")
+            textField.font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+            textField.textColor = .white
+            textField.backgroundColor = .clear
+            textField.isBordered = false
+            textField.translatesAutoresizingMaskIntoConstraints = false
+
+            cellView?.addSubview(textField)
+            cellView?.textField = textField
+
+            NSLayoutConstraint.activate([
+                textField.leadingAnchor.constraint(equalTo: cellView!.leadingAnchor, constant: 8),
+                textField.trailingAnchor.constraint(
+                    equalTo: cellView!.trailingAnchor, constant: -8),
+                textField.centerYAnchor.constraint(equalTo: cellView!.centerYAnchor),
+            ])
         }
 
-        cell?.stringValue = filteredItems[row]
-        return cell
+        cellView?.textField?.stringValue = filteredItems[row]
+        return cellView
     }
 }
