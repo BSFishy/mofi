@@ -2,15 +2,21 @@ import AppKit
 import Carbon.HIToolbox
 
 #if DEBUG
-let isDebugMode = true
+    let isDebugMode = true
 #else
-let isDebugMode = false
+    let isDebugMode = false
 #endif
+
+class KeyablePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSPanel?
     var hotKeyRef: EventHotKeyRef?
+    var searchField: NSTextField?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupWindow()
@@ -27,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func setupWindow() {
-        let window = NSPanel(
+        let window = KeyablePanel(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 300),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
@@ -38,6 +44,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.backgroundColor = .black
         window.center()
 
+        // Container view for background + padding
+        let padding: CGFloat = 12
+        let containerHeight: CGFloat = 40
+        let innerPadding: CGFloat = 8
+
+        let container = NSView(
+            frame: NSRect(
+                x: padding,
+                y: window.contentView!.bounds.height - containerHeight - padding,
+                width: window.contentView!.bounds.width - (padding * 2),
+                height: containerHeight
+            ))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor(white: 0.15, alpha: 1.0).cgColor
+        container.autoresizingMask = [.width, .minYMargin]
+
+        // Create search field
+        let searchField = NSTextField(
+            frame: NSRect(
+                x: innerPadding,
+                y: innerPadding,
+                width: container.bounds.width - (innerPadding * 2),
+                height: container.bounds.height - (innerPadding * 2)
+            ))
+        searchField.placeholderString = "Search..."
+        searchField.font = NSFont.monospacedSystemFont(ofSize: 18, weight: .regular)
+        searchField.textColor = .white
+        searchField.backgroundColor = .clear
+        searchField.drawsBackground = false
+        searchField.isBordered = false
+        searchField.focusRingType = .none
+        searchField.cell?.wraps = false
+        searchField.cell?.isScrollable = true
+        searchField.autoresizingMask = [.width]
+
+        container.addSubview(searchField)
+        window.contentView?.addSubview(container)
+        self.searchField = searchField
         self.window = window
     }
 
@@ -103,6 +147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+
+        // Focus the search field
+        if let searchField = searchField {
+            window.makeFirstResponder(searchField)
+        }
     }
 
     func hideWindow() {
