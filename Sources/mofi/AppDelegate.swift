@@ -244,6 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
         // Load and display items
         loadItems()
         tableView.reloadData()
+        selectFirstItem()
     }
 
     func setupGlobalHotkey() {
@@ -302,8 +303,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
                 return nil
             }
 
+            // Enter key
+            if event.keyCode == 36 {
+                self?.executeSelectedItem()
+                return nil
+            }
+
             return event
         }
+    }
+
+    func executeSelectedItem() {
+        guard let tableView = resultsTableView else { return }
+        let selectedRow = tableView.selectedRow
+        guard selectedRow >= 0, selectedRow < filteredItems.count else { return }
+
+        let item = filteredItems[selectedRow]
+        item.action()
+
+        // Reset for next time
+        resetSearch()
+
+        // Hide window (in release mode, in debug we quit anyway)
+        if !isDebugMode {
+            hideWindow()
+        }
+    }
+
+    func resetSearch() {
+        searchField?.stringValue = ""
+        filteredItems = allItems
+        resultsTableView?.reloadData()
+        selectFirstItem()
     }
 
     func selectNextItem() {
@@ -365,6 +396,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
         }
 
         resultsTableView?.reloadData()
+        selectFirstItem()
+    }
+
+    func selectFirstItem() {
+        guard let tableView = resultsTableView, !filteredItems.isEmpty else { return }
+        tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        tableView.scrollRowToVisible(0)
     }
 
     func fuzzyMatch(query: String, target: String) -> Bool {
