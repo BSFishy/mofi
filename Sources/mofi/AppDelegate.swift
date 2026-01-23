@@ -25,7 +25,7 @@ class SquareRowView: NSTableRowView {
 
 struct LauncherItem {
     let name: String
-    let action: @MainActor () -> Void
+    let action: () -> Void
 
     static func app(at url: URL) -> LauncherItem {
         let name = url.deletingPathExtension().lastPathComponent
@@ -46,7 +46,6 @@ struct LauncherItem {
     }
 }
 
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
     NSTableViewDataSource, NSTableViewDelegate
 {
@@ -58,22 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
 
     var allItems: [LauncherItem] = []
     var filteredItems: [LauncherItem] = []
-
-    func loadItems() {
-        var items: [LauncherItem] = []
-
-        // Search for applications
-        let appDirectories = [
-            "/Applications",
-            "/System/Applications",
-            NSHomeDirectory() + "/Applications",
-        ]
-
-        let fileManager = FileManager.default
-        for directory in appDirectories {
-            findApps(in: directory, fileManager: fileManager, items: &items)
-        }
-    }
 
     func findApps(in path: String, fileManager: FileManager, items: inout [LauncherItem]) {
         // Resolve symlinks first
@@ -99,6 +82,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
                     findApps(in: resolvedFullPath, fileManager: fileManager, items: &items)
                 }
             }
+        }
+    }
+
+    func loadItems() {
+        var items: [LauncherItem] = []
+
+        // Search for applications
+        let appDirectories = [
+            "/Applications",
+            "/System/Applications",
+            NSHomeDirectory() + "/Applications",
+        ]
+
+        let fileManager = FileManager.default
+        for directory in appDirectories {
+            findApps(in: directory, fileManager: fileManager, items: &items)
         }
 
         // Add power management options

@@ -3,13 +3,9 @@
 
 import AppKit
 
-DispatchQueue.main.async {
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
+let app = NSApplication.shared
+let delegate = AppDelegate()
 
-    let delegate = AppDelegate()
-    app.delegate = delegate
-    app.run()
-}
-
-dispatchMain()
+app.setActivationPolicy(.accessory)
+app.delegate = delegate
+app.run()
