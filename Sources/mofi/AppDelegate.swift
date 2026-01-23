@@ -23,6 +23,29 @@ class SquareRowView: NSTableRowView {
     }
 }
 
+struct LauncherItem {
+    let name: String
+    let action: @MainActor () -> Void
+
+    static func app(at url: URL) -> LauncherItem {
+        let name = url.deletingPathExtension().lastPathComponent
+        return LauncherItem(name: name) {
+            NSWorkspace.shared.openApplication(
+                at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    static func powerAction(name: String, command: String, arguments: [String] = []) -> LauncherItem
+    {
+        return LauncherItem(name: name) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: command)
+            process.arguments = arguments
+            try? process.run()
+        }
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
     NSTableViewDataSource, NSTableViewDelegate
@@ -33,30 +56,89 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
     var resultsTableView: NSTableView?
     var resultsScrollView: NSScrollView?
 
-    let allItems = [
-        "Firefox",
-        "Google Chrome",
-        "Safari",
-        "Terminal",
-        "iTerm2",
-        "Visual Studio Code",
-        "Xcode",
-        "Finder",
-        "System Preferences",
-        "Spotify",
-        "Slack",
-        "Discord",
-        "Notes",
-        "Calendar",
-        "Mail",
-        "Messages",
-        "Photos",
-        "Preview",
-        "Activity Monitor",
-        "Console",
-    ]
+    var allItems: [LauncherItem] = []
+    var filteredItems: [LauncherItem] = []
 
-    var filteredItems: [String] = []
+    func loadItems() {
+        var items: [LauncherItem] = []
+
+        // Search for applications
+        let appDirectories = [
+            "/Applications",
+            "/System/Applications",
+            NSHomeDirectory() + "/Applications",
+        ]
+
+        let fileManager = FileManager.default
+        for directory in appDirectories {
+            findApps(in: directory, fileManager: fileManager, items: &items)
+        }
+    }
+
+    func findApps(in path: String, fileManager: FileManager, items: inout [LauncherItem]) {
+        // Resolve symlinks first
+        let resolvedPath = (path as NSString).resolvingSymlinksInPath
+
+        guard let contents = try? fileManager.contentsOfDirectory(atPath: resolvedPath) else {
+            return
+        }
+
+        for item in contents {
+            let fullPath = (resolvedPath as NSString).appendingPathComponent(item)
+            let resolvedFullPath = (fullPath as NSString).resolvingSymlinksInPath
+
+            if resolvedFullPath.hasSuffix(".app") {
+                let url = URL(fileURLWithPath: resolvedFullPath)
+                items.append(LauncherItem.app(at: url))
+            } else {
+                // Check if it's a directory and recurse
+                var isDir: ObjCBool = false
+                if fileManager.fileExists(atPath: resolvedFullPath, isDirectory: &isDir),
+                    isDir.boolValue
+                {
+                    findApps(in: resolvedFullPath, fileManager: fileManager, items: &items)
+                }
+            }
+        }
+
+        // Add power management options
+        items.append(
+            LauncherItem.powerAction(
+                name: "Sleep",
+                command: "/usr/bin/pmset",
+                arguments: ["sleepnow"]
+            ))
+        items.append(
+            LauncherItem.powerAction(
+                name: "Lock Screen",
+                command: "/usr/bin/pmset",
+                arguments: ["displaysleepnow"]
+            ))
+        items.append(
+            LauncherItem.powerAction(
+                name: "Restart",
+                command: "/usr/bin/osascript",
+                arguments: ["-e", "tell app \"System Events\" to restart"]
+            ))
+        items.append(
+            LauncherItem.powerAction(
+                name: "Shut Down",
+                command: "/usr/bin/osascript",
+                arguments: ["-e", "tell app \"System Events\" to shut down"]
+            ))
+        items.append(
+            LauncherItem.powerAction(
+                name: "Log Out",
+                command: "/usr/bin/osascript",
+                arguments: ["-e", "tell app \"System Events\" to log out"]
+            ))
+
+        // Sort alphabetically
+        items.sort { $0.name.lowercased() < $1.name.lowercased() }
+
+        allItems = items
+        filteredItems = items
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupWindow()
@@ -159,8 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
         self.resultsScrollView = scrollView
         self.window = window
 
-        // Initialize with all items
-        filteredItems = allItems
+        // Load and display items
+        loadItems()
         tableView.reloadData()
     }
 
@@ -277,7 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
         if query.isEmpty {
             filteredItems = allItems
         } else {
-            filteredItems = allItems.filter { fuzzyMatch(query: query, target: $0.lowercased()) }
+            filteredItems = allItems.filter {
+                fuzzyMatch(query: query, target: $0.name.lowercased())
+            }
         }
 
         resultsTableView?.reloadData()
@@ -335,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
             ])
         }
 
-        cellView?.textField?.stringValue = filteredItems[row]
+        cellView?.textField?.stringValue = filteredItems[row].name
         return cellView
     }
 }
