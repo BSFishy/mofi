@@ -13,10 +13,39 @@ class KeyablePanel: NSPanel {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate,
+    NSTableViewDataSource, NSTableViewDelegate
+{
     var window: NSPanel?
     var hotKeyRef: EventHotKeyRef?
     var searchField: NSTextField?
+    var resultsTableView: NSTableView?
+    var resultsScrollView: NSScrollView?
+
+    let allItems = [
+        "Firefox",
+        "Google Chrome",
+        "Safari",
+        "Terminal",
+        "iTerm2",
+        "Visual Studio Code",
+        "Xcode",
+        "Finder",
+        "System Preferences",
+        "Spotify",
+        "Slack",
+        "Discord",
+        "Notes",
+        "Calendar",
+        "Mail",
+        "Messages",
+        "Photos",
+        "Preview",
+        "Activity Monitor",
+        "Console",
+    ]
+
+    var filteredItems: [String] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupWindow()
@@ -82,7 +111,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         container.addSubview(searchField)
         window.contentView?.addSubview(container)
         self.searchField = searchField
+        searchField.delegate = self
+
+        // Create results table view
+        let resultsTop = window.contentView!.bounds.height - containerHeight - padding - 8
+        let scrollView = NSScrollView(
+            frame: NSRect(
+                x: padding,
+                y: padding,
+                width: window.contentView!.bounds.width - (padding * 2),
+                height: resultsTop - padding
+            ))
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autoresizingMask = [.width, .height]
+        scrollView.drawsBackground = false
+
+        let tableView = NSTableView()
+        tableView.backgroundColor = .clear
+        tableView.headerView = nil
+        tableView.rowHeight = 32
+        tableView.intercellSpacing = NSSize(width: 0, height: 4)
+        tableView.selectionHighlightStyle = .regular
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Results"))
+        column.width = scrollView.bounds.width
+        tableView.addTableColumn(column)
+
+        tableView.dataSource = self
+        tableView.delegate = self
+
+        scrollView.documentView = tableView
+        window.contentView?.addSubview(scrollView)
+
+        self.resultsTableView = tableView
+        self.resultsScrollView = scrollView
         self.window = window
+
+        // Initialize with all items
+        filteredItems = allItems
+        tableView.reloadData()
     }
 
     func setupGlobalHotkey() {
@@ -156,5 +224,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func hideWindow() {
         window?.orderOut(nil)
+    }
+
+    // MARK: - NSTextFieldDelegate
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard let searchField = searchField else { return }
+        let query = searchField.stringValue.lowercased()
+
+        if query.isEmpty {
+            filteredItems = allItems
+        } else {
+            filteredItems = allItems.filter { fuzzyMatch(query: query, target: $0.lowercased()) }
+        }
+
+        resultsTableView?.reloadData()
+    }
+
+    func fuzzyMatch(query: String, target: String) -> Bool {
+        var targetIndex = target.startIndex
+        for char in query {
+            guard let foundIndex = target[targetIndex...].firstIndex(of: char) else {
+                return false
+            }
+            targetIndex = target.index(after: foundIndex)
+        }
+        return true
+    }
+
+    // MARK: - NSTableViewDataSource
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        return filteredItems.count
+    }
+
+    // MARK: - NSTableViewDelegate
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int)
+        -> NSView?
+    {
+        let identifier = NSUserInterfaceItemIdentifier("ResultCell")
+        var cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? NSTextField
+
+        if cell == nil {
+            cell = NSTextField(labelWithString: "")
+            cell?.identifier = identifier
+            cell?.font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+            cell?.textColor = .white
+            cell?.backgroundColor = .clear
+            cell?.isBordered = false
+        }
+
+        cell?.stringValue = filteredItems[row]
+        return cell
     }
 }
