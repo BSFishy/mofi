@@ -1,6 +1,12 @@
 import AppKit
 import Carbon.HIToolbox
 
+#if DEBUG
+let isDebugMode = true
+#else
+let isDebugMode = false
+#endif
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSPanel?
@@ -8,11 +14,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupWindow()
-        setupGlobalHotkey()
         setupLocalKeyHandler()
 
-        // Start hidden, wait for hotkey
-        window?.orderOut(nil)
+        if isDebugMode {
+            // Dev mode: show window immediately
+            showWindow()
+        } else {
+            // Release mode: start hidden, use global hotkey
+            setupGlobalHotkey()
+            window?.orderOut(nil)
+        }
     }
 
     func setupWindow() {
@@ -66,7 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func setupLocalKeyHandler() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53 {  // Escape key
-                self?.hideWindow()
+                if isDebugMode {
+                    NSApplication.shared.terminate(nil)
+                } else {
+                    self?.hideWindow()
+                }
                 return nil
             }
             return event
